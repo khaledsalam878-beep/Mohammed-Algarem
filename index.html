@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>نظام الباشمدرس :: محمد الجارم 📐</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: { extend: { colors: { mathblue: '#2563eb', gold: '#eab308' } } }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap');
+        body { font-family: 'Cairo', sans-serif; transition: background 0.3s; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .active-tab { border-bottom: 3px solid #2563eb; background-color: rgba(37, 99, 235, 0.1); color: #2563eb !important; }
+        #loginModal { display: flex; }
+        #appContainer { filter: blur(5px); pointer-events: none; transition: 0.3s; }
+        body.logged-in #loginModal { display: none; }
+        body.logged-in #appContainer { filter: none; pointer-events: auto; }
+        .inp { p-3 bg-gray-50 dark:bg-slate-700 border dark:border-slate-600 rounded-xl outline-none focus:border-mathblue dark:text-white transition w-full; }
+        @media print { .no-print { display: none !important; } #printArea { display: block !important; } body { background: white !important; } }
+    </style>
+</head>
+<body class="bg-gray-100 text-slate-800 dark:bg-slate-900 dark:text-gray-100">
+
+    <div id="loginModal" class="fixed inset-0 bg-slate-900 z-[9999] flex flex-col items-center justify-center text-white">
+        <div class="bg-slate-800 p-8 rounded-3xl shadow-2xl border border-mathblue text-center max-w-sm w-full mx-4">
+            <h1 class="text-3xl font-black text-mathblue mb-2">نظام الباشمدرس</h1>
+            <p class="text-gray-400 mb-6 text-sm">أهلاً بك يا مستر محمد الجارم</p>
+            <input type="password" id="sysPass" placeholder="كلمة السر" class="w-full p-3 rounded-xl bg-slate-700 border border-slate-600 text-center text-white text-xl outline-none focus:border-mathblue mb-4">
+            <button onclick="checkLogin()" class="w-full bg-mathblue text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition">دخول للنظام 📐</button>
+            <p id="loginErr" class="text-red-500 text-xs mt-3 hidden">كلمة السر غلط يا مستر!</p>
+        </div>
+    </div>
+
+    <div id="appContainer" class="pb-20">
+        <header class="bg-white dark:bg-slate-800 shadow-lg sticky top-0 z-50">
+            <div class="container mx-auto px-4 py-3">
+                <div class="flex justify-between items-center mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-full bg-mathblue text-white flex items-center justify-center font-black text-xl border-2 border-white shadow-lg">∑</div>
+                        <div>
+                            <h1 class="font-black text-lg leading-tight">الباشمدرس <span class="text-mathblue">محمد الجارم</span></h1>
+                            <span class="text-[10px] text-blue-600 font-bold bg-blue-100 px-2 py-0.5 rounded-full dark:bg-blue-900 dark:text-blue-300">نظام الرياضيات الذكي 📐</span>
+                        </div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="startScanner()" class="bg-mathblue text-white px-4 py-2 rounded-xl font-bold text-sm shadow-md hover:bg-blue-700 flex items-center gap-2">📷 مسح كود</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 mb-2">
+                    <div class="bg-blue-50 dark:bg-blue-900/30 p-3 rounded-xl text-center">
+                        <h3 class="text-[10px] text-blue-600 font-bold">إجمالي الطلاب</h3>
+                        <p id="count-total" class="text-xl font-black text-blue-800 dark:text-blue-100">0</p>
+                    </div>
+                    <div class="bg-green-50 dark:bg-green-900/30 p-3 rounded-xl text-center">
+                        <h3 class="text-[10px] text-green-600 font-bold">حضور اليوم</h3>
+                        <p id="count-present" class="text-xl font-black text-green-800 dark:text-green-100">0</p>
+                    </div>
+                    <div class="bg-red-50 dark:bg-red-900/30 p-3 rounded-xl text-center">
+                        <h3 class="text-[10px] text-red-600 font-bold">الغياب</h3>
+                        <p id="count-absent" class="text-xl font-black text-red-800 dark:text-red-100">0</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="container mx-auto px-4 mt-6 max-w-6xl no-print">
+            <div class="flex bg-white dark:bg-slate-800 rounded-2xl shadow-sm border overflow-hidden mb-6 overflow-x-auto">
+                <button onclick="showTab('students')" id="btn-students" class="tab-btn active-tab flex-1 py-4 font-bold text-sm">👥 الطلاب</button>
+                <button onclick="showTab('attendance')" id="btn-attendance" class="tab-btn flex-1 py-4 font-bold text-sm border-x">📅 الحضور</button>
+                <button onclick="showTab('grades')" id="btn-grades" class="tab-btn flex-1 py-4 font-bold text-sm">📊 الدرجات</button>
+                <button onclick="showTab('reports')" id="btn-reports" class="tab-btn flex-1 py-4 font-bold text-sm text-red-500">⚠️ الغياب</button>
+            </div>
+
+            <section id="students" class="tab-content active">
+                <div class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border mb-6 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-2 h-full bg-mathblue"></div>
+                    <h2 class="font-bold mb-4 text-lg">➕ تسجيل طالب جديد</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <input type="text" id="stdName" placeholder="اسم الطالب" class="p-3 border rounded-xl dark:bg-slate-700">
+                        <input type="tel" id="stdPhone" placeholder="رقم ولي الأمر" class="p-3 border rounded-xl dark:bg-slate-700">
+                        <input type="text" id="stdCenter" placeholder="المجموعة" class="p-3 border rounded-xl dark:bg-slate-700">
+                        <input type="text" id="stdNotes" placeholder="ملاحظات" class="p-3 border rounded-xl dark:bg-slate-700">
+                        <button onclick="addStudent()" class="bg-mathblue text-white font-bold rounded-xl p-3">إضافة 📐</button>
+                    </div>
+                </div>
+                <div class="mb-4 flex justify-between items-center">
+                    <input type="text" onkeyup="searchStudents(this.value)" placeholder="🔍 ابحث عن طالب..." class="p-3 rounded-xl border w-full max-w-md dark:bg-slate-800">
+                    <button onclick="window.print()" class="bg-slate-800 text-white px-4 py-2 rounded-lg text-sm mr-2">🖨️ طباعة الكارنيهات</button>
+                </div>
+                <div id="studentsGrid" class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4"></div>
+            </section>
+
+            <section id="attendance" class="tab-content">
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="font-bold text-lg">📝 كشف حضور الرياضيات</h2>
+                        <input type="date" id="attDate" onchange="loadAttendance()" class="p-2 bg-blue-50 dark:bg-slate-700 rounded-lg font-bold outline-none">
+                    </div>
+                    <div id="attList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                </div>
+            </section>
+
+            <section id="grades" class="tab-content">
+                <div class="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border mb-6">
+                    <h2 class="font-bold mb-4 text-mathblue">📊 رصد درجات الامتحان</h2>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
+                        <select id="gradeStudentSelect" class="p-3 border rounded-xl dark:bg-slate-700"></select>
+                        <input type="text" id="examName" placeholder="اسم الامتحان (مثلاً: جبر 1)" class="p-3 border rounded-xl dark:bg-slate-700">
+                    </div>
+                    <div class="grid grid-cols-3 gap-3">
+                        <input type="number" id="gradeValue" placeholder="الدرجة" class="p-3 border rounded-xl text-center font-bold dark:bg-slate-700">
+                        <input type="number" id="maxGrade" placeholder="من كام" class="p-3 border rounded-xl text-center dark:bg-slate-700">
+                        <button onclick="sendGrade()" class="bg-green-600 text-white font-bold rounded-xl shadow-lg">إرسال 🚀</button>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-3xl border overflow-hidden">
+                    <table class="w-full text-right text-sm">
+                        <thead class="bg-gray-50 dark:bg-slate-700">
+                            <tr><th class="p-3">الطالب</th><th>الامتحان</th><th class="p-3">الدرجة</th></tr>
+                        </thead>
+                        <tbody id="gradesTableBody" class="divide-y dark:divide-slate-700"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="reports" class="tab-content">
+                 <h2 class="font-bold mb-4 text-red-600">⚠️ الطلاب المتغيبون اليوم</h2>
+                <div id="absenceList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+            </section>
+        </main>
+    </div>
+
+    <div id="scanModal" class="hidden fixed inset-0 bg-black/90 z-[1000] flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 p-6 rounded-3xl w-full max-w-sm relative text-center">
+            <button onclick="stopScanner()" class="absolute top-4 left-4 text-gray-400 text-2xl">&times;</button>
+            <h3 class="font-bold mb-4">امسح كارنيه الطالب 📐</h3>
+            <div id="reader" class="rounded-xl overflow-hidden bg-black aspect-square"></div>
+            <div id="scanMsg" class="mt-4 font-bold text-sm h-6"></div>
+        </div>
+    </div>
+
+    <div id="printArea" class="hidden p-8 bg-white text-black">
+        <h1 class="text-center font-black text-2xl mb-8 border-b-4 border-blue-600 pb-4">كارنيهات عباقرة الرياضيات: أ/ محمد الجارم</h1>
+        <div id="printGrid" class="grid grid-cols-2 gap-8"></div>
+    </div>
+
+    <script>
+        // --- 🟢 بيانات Firebase الخاصة بك التي أرسلتها ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyAaUUYu4O3NkXF-4HXTna9HyEJXEIp6F3I",
+            authDomain: "mohammed-algarem.firebaseapp.com",
+            databaseURL: "https://mohammed-algarem-default-rtdb.firebaseio.com",
+            projectId: "mohammed-algarem",
+            storageBucket: "mohammed-algarem.firebasestorage.app",
+            messagingSenderId: "85352321387",
+            appId: "1:85352321387:web:2df25e83470b50a21cfc2e",
+            measurementId: "G-5KBFLY4LMF"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let html5QrCode = null;
+        let allStudents = [];
+
+        function checkLogin() {
+            if(document.getElementById('sysPass').value === "1234") { 
+                document.body.classList.add('logged-in');
+                localStorage.setItem('jaram_logged', 'true');
+            } else {
+                document.getElementById('loginErr').classList.remove('hidden');
+            }
+        }
+        if(localStorage.getItem('jaram_logged') === 'true') document.body.classList.add('logged-in');
+
+        // استماع لقاعدة البيانات
+        db.ref('students').on('value', (snapshot) => {
+            const data = snapshot.val();
+            allStudents = data ? Object.values(data) : [];
+            updateUI();
+        });
+
+        function updateUI(filteredList = null) {
+            const list = filteredList || allStudents;
+            const grid = document.getElementById('studentsGrid');
+            const printGrid = document.getElementById('printGrid');
+            const select = document.getElementById('gradeStudentSelect');
+            
+            document.getElementById('count-total').innerText = allStudents.length;
+
+            grid.innerHTML = list.map(s => `
+                <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-sm border flex flex-col items-center relative">
+                    <div id="qr-${s.id}" class="bg-white p-2 rounded-lg mb-3"></div>
+                    <h4 class="font-bold text-center">${s.name}</h4>
+                    <p class="text-[10px] text-blue-600 font-bold">${s.center}</p>
+                    <div class="mt-3 flex gap-2 w-full">
+                        <button onclick="deleteStd('${s.id}')" class="flex-1 text-[10px] py-1 rounded bg-red-50 text-red-600">حذف</button>
+                    </div>
+                </div>
+            `).join('');
+
+            list.forEach(s => {
+                const el = document.getElementById(`qr-${s.id}`);
+                if(el) { el.innerHTML = ''; new QRCode(el, { text: String(s.id), width: 80, height: 80 }); }
+            });
+
+            if(!filteredList) {
+                printGrid.innerHTML = list.map(s => `
+                    <div class="border-2 border-blue-600 p-4 rounded-xl text-center flex flex-col items-center" style="page-break-inside: avoid; margin-bottom: 20px;">
+                        <h3 class="font-black text-sm mb-1">أ/ محمد الجارم 📐</h3>
+                        <div id="pqr-${s.id}" class="mb-2"></div>
+                        <h2 class="font-black text-lg">${s.name}</h2>
+                        <p class="text-xs font-bold">كود: ${s.id}</p>
+                        <p class="text-[10px] bg-blue-600 text-white px-2 mt-1 rounded">${s.center}</p>
+                    </div>
+                `).join('');
+                list.forEach(s => {
+                   const el = document.getElementById(`pqr-${s.id}`);
+                   if(el) { el.innerHTML = ''; new QRCode(el, { text: String(s.id), width: 100, height: 100 }); }
+                });
+
+                select.innerHTML = '<option value="">اختر الطالب</option>' + list.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+                loadAttendance();
+            }
+        }
+
+        function addStudent() {
+            const name = document.getElementById('stdName').value;
+            const phone = document.getElementById('stdPhone').value;
+            const center = document.getElementById('stdCenter').value;
+            const id = Date.now();
+            if(name && phone) {
+                db.ref('students/' + id).set({ id, name, phone, center, status: 'active' }).then(() => {
+                    alert("تمت الإضافة بنجاح 📐");
+                    document.getElementById('stdName').value = '';
+                });
+            }
+        }
+
+        function loadAttendance() {
+            const date = document.getElementById('attDate').value || new Date().toISOString().split('T')[0];
+            db.ref(`attendance/${date}`).on('value', (snap) => {
+                const logs = snap.val() || {};
+                const presentIDs = Object.keys(logs);
+                document.getElementById('count-present').innerText = presentIDs.length;
+                document.getElementById('count-absent').innerText = allStudents.length - presentIDs.length;
+
+                document.getElementById('attList').innerHTML = allStudents.map(s => {
+                    const isPresent = logs[s.id];
+                    return `
+                        <div class="p-3 rounded-2xl border flex justify-between items-center ${isPresent ? 'bg-green-50 border-green-400' : 'bg-white'}">
+                            <div class="flex items-center gap-3">
+                                <button onclick="toggleManualAttendance('${s.id}', '${s.name}', ${!!isPresent})" class="w-10 h-10 rounded-full ${isPresent ? 'bg-green-500' : 'bg-gray-200'} text-white font-bold">
+                                    ${isPresent ? '✔' : '➕'}
+                                </button>
+                                <div><h4 class="font-bold text-sm">${s.name}</h4><span class="text-[10px] text-gray-500">${s.center}</span></div>
+                            </div>
+                        </div>`;
+                }).join('');
+
+                const absents = allStudents.filter(s => !logs[s.id]);
+                document.getElementById('absenceList').innerHTML = absents.map(s => `
+                    <div class="p-4 bg-red-50 rounded-2xl border border-red-100 flex justify-between items-center">
+                        <span class="font-bold text-sm">${s.name}</span>
+                        <a href="https://wa.me/2${s.phone}?text=${encodeURIComponent(`تنبيه غياب: ولي أمر الطالب ${s.name}، لم يحضر الطالب حصة الرياضيات اليوم (${date}).\nأ/ محمد الجارم 📐`)}" target="_blank" class="bg-green-600 text-white px-3 py-1 rounded-lg text-xs">واتساب 💬</a>
+                    </div>
+                `).join('');
+            });
+        }
+
+        function toggleManualAttendance(id, name, isPresent) {
+            const date = document.getElementById('attDate').value;
+            if(isPresent) {
+                if(confirm(`إلغاء حضور ${name}؟`)) db.ref(`attendance/${date}/${id}`).remove();
+            } else {
+                db.ref(`attendance/${date}/${id}`).set({ time: new Date().toLocaleTimeString('ar-EG'), name });
+            }
+        }
+
+        function startScanner() {
+            document.getElementById('scanModal').classList.remove('hidden');
+            html5QrCode = new Html5Qrcode("reader");
+            html5QrCode.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, (text) => {
+                const std = allStudents.find(s => String(s.id) === text);
+                const date = document.getElementById('attDate').value;
+                if(std) {
+                    db.ref(`attendance/${date}/${std.id}`).set({ time: new Date().toLocaleTimeString('ar-EG'), name: std.name });
+                    document.getElementById('scanMsg').innerHTML = `<span class="text-green-500">تم حضور: ${std.name} ✅</span>`;
+                }
+            }).catch(()=>{});
+        }
+        function stopScanner() { if(html5QrCode) html5QrCode.stop(); document.getElementById('scanModal').classList.add('hidden'); }
+
+        function sendGrade() {
+            const id = document.getElementById('gradeStudentSelect').value;
+            const exam = document.getElementById('examName').value;
+            const score = document.getElementById('gradeValue').value;
+            const max = document.getElementById('maxGrade').value;
+            const std = allStudents.find(s => s.id == id);
+            if(std && score) {
+                db.ref('grades/' + Date.now()).set({ name: std.name, exam, score, max }).then(() => {
+                    const msg = `📊 *درجة امتحان الرياضيات*\nالطالب: ${std.name}\nالامتحان: ${exam}\nالدرجة: ${score} من ${max}\n\nالباشمدرس: محمد الجارم 📐`;
+                    window.open(`https://wa.me/2${std.phone}?text=${encodeURIComponent(msg)}`, '_blank');
+                });
+            }
+        }
+
+        function searchStudents(q) {
+            const filtered = allStudents.filter(s => s.name.includes(q) || String(s.id).includes(q));
+            updateUI(filtered);
+        }
+
+        function deleteStd(id) { if(confirm('حذف الطالب؟')) db.ref('students/' + id).remove(); }
+        function showTab(id) {
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active-tab'));
+            document.getElementById(id).classList.add('active');
+            document.getElementById('btn-'+id).classList.add('active-tab');
+        }
+
+        document.getElementById('attDate').value = new Date().toISOString().split('T')[0];
+    </script>
+</body>
+</html>
